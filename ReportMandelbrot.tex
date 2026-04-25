@@ -1,0 +1,493 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[
+]{article}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{color}
+\usepackage{fancyvrb}
+\newcommand{\VerbBar}{|}
+\newcommand{\VERB}{\Verb[commandchars=\\\{\}]}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\}}
+% Add ',fontsize=\small' for more characters per line
+\usepackage{framed}
+\definecolor{shadecolor}{RGB}{248,248,248}
+\newenvironment{Shaded}{\begin{snugshade}}{\end{snugshade}}
+\newcommand{\AlertTok}[1]{\textcolor[rgb]{0.94,0.16,0.16}{#1}}
+\newcommand{\AnnotationTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{\textbf{\textit{#1}}}}
+\newcommand{\AttributeTok}[1]{\textcolor[rgb]{0.13,0.29,0.53}{#1}}
+\newcommand{\BaseNTok}[1]{\textcolor[rgb]{0.00,0.00,0.81}{#1}}
+\newcommand{\BuiltInTok}[1]{#1}
+\newcommand{\CharTok}[1]{\textcolor[rgb]{0.31,0.60,0.02}{#1}}
+\newcommand{\CommentTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{\textit{#1}}}
+\newcommand{\CommentVarTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{\textbf{\textit{#1}}}}
+\newcommand{\ConstantTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{#1}}
+\newcommand{\ControlFlowTok}[1]{\textcolor[rgb]{0.13,0.29,0.53}{\textbf{#1}}}
+\newcommand{\DataTypeTok}[1]{\textcolor[rgb]{0.13,0.29,0.53}{#1}}
+\newcommand{\DecValTok}[1]{\textcolor[rgb]{0.00,0.00,0.81}{#1}}
+\newcommand{\DocumentationTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{\textbf{\textit{#1}}}}
+\newcommand{\ErrorTok}[1]{\textcolor[rgb]{0.64,0.00,0.00}{\textbf{#1}}}
+\newcommand{\ExtensionTok}[1]{#1}
+\newcommand{\FloatTok}[1]{\textcolor[rgb]{0.00,0.00,0.81}{#1}}
+\newcommand{\FunctionTok}[1]{\textcolor[rgb]{0.13,0.29,0.53}{\textbf{#1}}}
+\newcommand{\ImportTok}[1]{#1}
+\newcommand{\InformationTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{\textbf{\textit{#1}}}}
+\newcommand{\KeywordTok}[1]{\textcolor[rgb]{0.13,0.29,0.53}{\textbf{#1}}}
+\newcommand{\NormalTok}[1]{#1}
+\newcommand{\OperatorTok}[1]{\textcolor[rgb]{0.81,0.36,0.00}{\textbf{#1}}}
+\newcommand{\OtherTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{#1}}
+\newcommand{\PreprocessorTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{\textit{#1}}}
+\newcommand{\RegionMarkerTok}[1]{#1}
+\newcommand{\SpecialCharTok}[1]{\textcolor[rgb]{0.81,0.36,0.00}{\textbf{#1}}}
+\newcommand{\SpecialStringTok}[1]{\textcolor[rgb]{0.31,0.60,0.02}{#1}}
+\newcommand{\StringTok}[1]{\textcolor[rgb]{0.31,0.60,0.02}{#1}}
+\newcommand{\VariableTok}[1]{\textcolor[rgb]{0.00,0.00,0.00}{#1}}
+\newcommand{\VerbatimStringTok}[1]{\textcolor[rgb]{0.31,0.60,0.02}{#1}}
+\newcommand{\WarningTok}[1]{\textcolor[rgb]{0.56,0.35,0.01}{\textbf{\textit{#1}}}}
+\usepackage{graphicx}
+\makeatletter
+\newsavebox\pandoc@box
+\newcommand*\pandocbounded[1]{% scales image to fit in text height/width
+  \sbox\pandoc@box{#1}%
+  \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+  \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi% select the smaller of both
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+  \else\usebox{\pandoc@box}%
+  \fi%
+}
+% Set default figure placement to htbp
+\def\fps@figure{htbp}
+\makeatother
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  pdftitle={Report su analisi efficenza codice parallelo},
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\title{Report su analisi efficenza codice parallelo}
+\author{}
+\date{\vspace{-2.5em}2026-04-06}
+
+\begin{document}
+\maketitle
+
+\#Il frattale di Mandelbrot
+
+Come codice da implimentare e poi studiarne le prestazioni per il
+progetto ho scelto il calcolo del frattale di Mandelbrot, l'idea di base
+è quella di sviluppare un'immagine 2D i cui pixel sono colorati sulla
+base del calcolo del celebre insieme matematico.
+
+L'insieme di Mandelbrot viene calcolato iterando su ogni punto del piano
+complesso in cui viene definita una specifica successione quadratica
+ricorsiva. Operativamente, ogni pixel dell'immagine 2D da generare viene
+mappato su una coordinata del piano, che corrisponde a un numero
+complesso \(c = x + iy\) (dove \(x\) rappresenta la parte reale e \(y\)
+la parte immaginaria). Per esplorare la natura di ciascun punto \(c\),
+si costruisce e si valuta la seguente successione:
+
+\[z_0 = 0\] \[z_{n+1} = z_n^2 + c\] Il calcolo procede in modo
+iterativo. Matematicamente, un punto \(c\) è considerato appartenente
+all'insieme di Mandelbrot se e solo se la sua successione associata
+rimane limitata, ovvero non diverge verso l'infinito all'aumentare di
+\(n\). È noto che se il modulo del numero complesso \(|z_n|\) supera
+strettamente il valore di \(2\), la successione è inevitabilmente
+destinata a divergere.Dal punto di vista computazionale, non essendo
+possibile eseguire un numero infinito di iterazioni, l'algoritmo
+implementato in cpp introduce un limite massimo prefissato di cicli,
+definito come max\_iter. A ogni passo, il programma verifica la distanza
+del punto \(z_n\) dall'origine:
+
+\[|z_n| = \sqrt{\text{Re}(z_n)^2 + \text{Im}(z_n)^2}\] Per ragioni di
+ottimizzazione prestazionale, al posto della radice quadrata si valuta
+la condizione equivalente sui quadrati, fermando il ciclo non appena:
+
+\[\text{Re}(z_n)^2 + \text{Im}(z_n)^2 > 4\] Se questa condizione di
+``fuga'' si verifica prima che il contatore raggiunga max\_iter, il
+punto viene classificato come esterno all'insieme. Il numero esatto di
+iterazioni compiute prima della fuga viene quindi utilizzato come
+parametro per assegnare una specifica sfumatura di colore al pixel,
+dando origine alle complesse gradazioni visive che circondano il
+frattale. Se, al contrario, il limite max\_iter viene raggiunto senza
+che la soglia venga mai superata, il punto è assunto come elemento
+interno all'insieme e il rispettivo pixel viene tipicamente colorato di
+nero.
+
+\#Codice cpp ottimizzato
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\PreprocessorTok{\#ifdef \_OPENMP}
+\PreprocessorTok{\#include }\ImportTok{\textless{}omp.h\textgreater{}}
+\PreprocessorTok{\#endif}
+
+\KeywordTok{using} \KeywordTok{namespace}\NormalTok{ std}\OperatorTok{;}
+\KeywordTok{using} \KeywordTok{namespace} \BuiltInTok{std::}\NormalTok{chrono}\OperatorTok{;} 
+
+\DataTypeTok{void}\NormalTok{ get\_color}\OperatorTok{(}\DataTypeTok{int}\NormalTok{ iter}\OperatorTok{,} \DataTypeTok{int}\NormalTok{ max\_iter}\OperatorTok{,} \DataTypeTok{int} \OperatorTok{\&}\NormalTok{r}\OperatorTok{,} \DataTypeTok{int} \OperatorTok{\&}\NormalTok{g}\OperatorTok{,} \DataTypeTok{int} \OperatorTok{\&}\NormalTok{b}\OperatorTok{)} \OperatorTok{\{}
+    \ControlFlowTok{if} \OperatorTok{(}\NormalTok{iter }\OperatorTok{==}\NormalTok{ max\_iter}\OperatorTok{)} \OperatorTok{\{}
+\NormalTok{        r }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}\NormalTok{ g }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}\NormalTok{ b }\OperatorTok{=} \DecValTok{0}\OperatorTok{;} 
+    \OperatorTok{\}} \ControlFlowTok{else} \OperatorTok{\{}
+        \DataTypeTok{double}\NormalTok{ t }\OperatorTok{=} \OperatorTok{(}\DataTypeTok{double}\OperatorTok{)}\NormalTok{iter }\OperatorTok{/} \OperatorTok{(}\DataTypeTok{double}\OperatorTok{)}\NormalTok{max\_iter}\OperatorTok{;}
+\NormalTok{        b }\OperatorTok{=} \OperatorTok{(}\DataTypeTok{int}\OperatorTok{)(}\DecValTok{9} \OperatorTok{*} \OperatorTok{(}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t}\OperatorTok{)} \OperatorTok{*}\NormalTok{ t }\OperatorTok{*}\NormalTok{ t }\OperatorTok{*}\NormalTok{ t }\OperatorTok{*} \DecValTok{255}\OperatorTok{);}
+\NormalTok{        g }\OperatorTok{=} \OperatorTok{(}\DataTypeTok{int}\OperatorTok{)(}\DecValTok{15} \OperatorTok{*} \OperatorTok{(}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t}\OperatorTok{)} \OperatorTok{*} \OperatorTok{(}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t}\OperatorTok{)} \OperatorTok{*}\NormalTok{ t }\OperatorTok{*}\NormalTok{ t }\OperatorTok{*} \DecValTok{255}\OperatorTok{);}
+\NormalTok{        r }\OperatorTok{=} \OperatorTok{(}\DataTypeTok{int}\OperatorTok{)(}\FloatTok{8.5} \OperatorTok{*} \OperatorTok{(}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t}\OperatorTok{)} \OperatorTok{*} \OperatorTok{(}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t}\OperatorTok{)} \OperatorTok{*} \OperatorTok{(}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t}\OperatorTok{)} \OperatorTok{*}\NormalTok{ t }\OperatorTok{*} \DecValTok{255}\OperatorTok{);}
+    \OperatorTok{\}}
+\OperatorTok{\}}
+
+\DataTypeTok{int}\NormalTok{ main}\OperatorTok{(}\DataTypeTok{int}\NormalTok{ argc}\OperatorTok{,} \DataTypeTok{char}\OperatorTok{*}\NormalTok{ argv}\OperatorTok{[])} \OperatorTok{\{}
+    \CommentTok{// 2. Modificato il controllo da 8 a 9 parametri}
+    \ControlFlowTok{if} \OperatorTok{(}\NormalTok{argc }\OperatorTok{!=} \DecValTok{10}\OperatorTok{)} \OperatorTok{\{}
+\NormalTok{        cerr }\OperatorTok{\textless{}\textless{}} \StringTok{"Errore: numero di parametri errato."} \OperatorTok{\textless{}\textless{}}\NormalTok{ endl}\OperatorTok{;}
+\NormalTok{        cerr }\OperatorTok{\textless{}\textless{}} \StringTok{"Uso: "} \OperatorTok{\textless{}\textless{}}\NormalTok{ argv}\OperatorTok{[}\DecValTok{0}\OperatorTok{]} \OperatorTok{\textless{}\textless{}} \StringTok{" \textless{}WIDTH\textgreater{} \textless{}HEIGHT\textgreater{} \textless{}MAX\_ITER\textgreater{} \textless{}X\_MIN\textgreater{} \textless{}X\_MAX\textgreater{} \textless{}Y\_MIN\textgreater{} \textless{}Y\_MAX\textgreater{} \textless{}THREADS\textgreater{} \textless{}SAVE\_IMAGE\textgreater{}"} \OperatorTok{\textless{}\textless{}}\NormalTok{ endl}\OperatorTok{;}
+        \ControlFlowTok{return} \DecValTok{1}\OperatorTok{;}
+    \OperatorTok{\}}
+
+    \DataTypeTok{int}\NormalTok{ width }\OperatorTok{=}\NormalTok{ atoi}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{1}\OperatorTok{]);}
+    \DataTypeTok{int}\NormalTok{ height }\OperatorTok{=}\NormalTok{ atoi}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{2}\OperatorTok{]);}
+    \DataTypeTok{int}\NormalTok{ max\_iter }\OperatorTok{=}\NormalTok{ atoi}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{3}\OperatorTok{]);}
+    \DataTypeTok{double}\NormalTok{ x\_min }\OperatorTok{=}\NormalTok{ atof}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{4}\OperatorTok{]);}
+    \DataTypeTok{double}\NormalTok{ x\_max }\OperatorTok{=}\NormalTok{ atof}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{5}\OperatorTok{]);}
+    \DataTypeTok{double}\NormalTok{ y\_min }\OperatorTok{=}\NormalTok{ atof}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{6}\OperatorTok{]);}
+    \DataTypeTok{double}\NormalTok{ y\_max }\OperatorTok{=}\NormalTok{ atof}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{7}\OperatorTok{]);}
+    
+    \CommentTok{// 3. Lettura del numero di thread richiesti}
+    \DataTypeTok{int}\NormalTok{ num\_threads }\OperatorTok{=}\NormalTok{ atoi}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{8}\OperatorTok{]);}
+
+    \DataTypeTok{int}\NormalTok{ save\_image }\OperatorTok{=}\NormalTok{ atoi}\OperatorTok{(}\NormalTok{argv}\OperatorTok{[}\DecValTok{9}\OperatorTok{]);}
+
+    \OperatorTok{(}\DataTypeTok{void}\OperatorTok{)}\NormalTok{num\_threads}\OperatorTok{;}
+
+    \CommentTok{// 4. Impostiamo i thread in OpenMP (solo se attivato dal Makefile)}
+    \PreprocessorTok{\#ifdef \_OPENMP}
+\NormalTok{    omp\_set\_num\_threads}\OperatorTok{(}\NormalTok{num\_threads}\OperatorTok{);}
+    \PreprocessorTok{\#endif}
+
+    \DataTypeTok{double}\NormalTok{ dx }\OperatorTok{=} \OperatorTok{(}\NormalTok{x\_max }\OperatorTok{{-}}\NormalTok{ x\_min}\OperatorTok{)} \OperatorTok{/}\NormalTok{ width}\OperatorTok{;}
+    \DataTypeTok{double}\NormalTok{ dy }\OperatorTok{=} \OperatorTok{(}\NormalTok{y\_max }\OperatorTok{{-}}\NormalTok{ y\_min}\OperatorTok{)} \OperatorTok{/}\NormalTok{ height}\OperatorTok{;}
+
+\NormalTok{    vector}\OperatorTok{\textless{}}\DataTypeTok{int}\OperatorTok{\textgreater{}}\NormalTok{ image\_data}\OperatorTok{(}\NormalTok{width }\OperatorTok{*}\NormalTok{ height}\OperatorTok{);}
+
+    \CommentTok{// ==========================================}
+    \CommentTok{// INIZIO FASE 1: SOLO CALCOLO MATEMATICO}
+    \CommentTok{// ==========================================}
+    
+    \KeywordTok{auto}\NormalTok{ start\_time }\OperatorTok{=}\NormalTok{ high\_resolution\_clock}\OperatorTok{::}\NormalTok{now}\OperatorTok{();}
+
+    \CommentTok{// 5. La direttiva magica OpenMP!}
+    \CommentTok{// Usiamo schedule(dynamic) per il load balancing: i thread veloci }
+    \CommentTok{// calcoleranno più pixel rispetto ai thread lenti bloccati sui punti neri.}
+    \CommentTok{// Se il compilatore non usa {-}fopenmp, ignorerà semplicemente questa riga.}
+    \PreprocessorTok{\#pragma omp parallel for schedule(dynamic)}
+    \ControlFlowTok{for} \OperatorTok{(}\DataTypeTok{int}\NormalTok{ py }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}\NormalTok{ py }\OperatorTok{\textless{}}\NormalTok{ height}\OperatorTok{;} \OperatorTok{++}\NormalTok{py}\OperatorTok{)} \OperatorTok{\{}
+        \DataTypeTok{double}\NormalTok{ y0 }\OperatorTok{=}\NormalTok{ y\_max }\OperatorTok{{-}}\NormalTok{ py }\OperatorTok{*}\NormalTok{ dy}\OperatorTok{;} 
+        \CommentTok{//\#pragma omp parallel for}
+        \ControlFlowTok{for} \OperatorTok{(}\DataTypeTok{int}\NormalTok{ px }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}\NormalTok{ px }\OperatorTok{\textless{}}\NormalTok{ width}\OperatorTok{;} \OperatorTok{++}\NormalTok{px}\OperatorTok{)} \OperatorTok{\{}
+            \DataTypeTok{double}\NormalTok{ x0 }\OperatorTok{=}\NormalTok{ x\_min }\OperatorTok{+}\NormalTok{ px }\OperatorTok{*}\NormalTok{ dx}\OperatorTok{;}
+
+            \DataTypeTok{double}\NormalTok{ x }\OperatorTok{=} \FloatTok{0.0}\OperatorTok{;}
+            \DataTypeTok{double}\NormalTok{ y }\OperatorTok{=} \FloatTok{0.0}\OperatorTok{;}
+            \DataTypeTok{int}\NormalTok{ iteration }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
+
+            \ControlFlowTok{while} \OperatorTok{(}\NormalTok{x }\OperatorTok{*}\NormalTok{ x }\OperatorTok{+}\NormalTok{ y }\OperatorTok{*}\NormalTok{ y }\OperatorTok{\textless{}=} \FloatTok{4.0} \OperatorTok{\&\&}\NormalTok{ iteration }\OperatorTok{\textless{}}\NormalTok{ max\_iter}\OperatorTok{)} \OperatorTok{\{}
+                \DataTypeTok{double}\NormalTok{ xtemp }\OperatorTok{=}\NormalTok{ x }\OperatorTok{*}\NormalTok{ x }\OperatorTok{{-}}\NormalTok{ y }\OperatorTok{*}\NormalTok{ y }\OperatorTok{+}\NormalTok{ x0}\OperatorTok{;}
+\NormalTok{                y }\OperatorTok{=} \DecValTok{2} \OperatorTok{*}\NormalTok{ x }\OperatorTok{*}\NormalTok{ y }\OperatorTok{+}\NormalTok{ y0}\OperatorTok{;}
+\NormalTok{                x }\OperatorTok{=}\NormalTok{ xtemp}\OperatorTok{;}
+\NormalTok{                iteration}\OperatorTok{++;}
+            \OperatorTok{\}}
+
+            \CommentTok{// Ogni thread scrive in una cella di memoria diversa, }
+            \CommentTok{// quindi non ci sono conflitti (race conditions)}
+\NormalTok{            image\_data}\OperatorTok{[}\NormalTok{py }\OperatorTok{*}\NormalTok{ width }\OperatorTok{+}\NormalTok{ px}\OperatorTok{]} \OperatorTok{=}\NormalTok{ iteration}\OperatorTok{;}
+        \OperatorTok{\}}
+    \OperatorTok{\}}
+
+    \KeywordTok{auto}\NormalTok{ end\_time }\OperatorTok{=}\NormalTok{ high\_resolution\_clock}\OperatorTok{::}\NormalTok{now}\OperatorTok{();}
+    \KeywordTok{auto}\NormalTok{ duration }\OperatorTok{=}\NormalTok{ duration\_cast}\OperatorTok{\textless{}}\NormalTok{milliseconds}\OperatorTok{\textgreater{}(}\NormalTok{end\_time }\OperatorTok{{-}}\NormalTok{ start\_time}\OperatorTok{);}
+
+    \CommentTok{// ==========================================}
+    \CommentTok{// FINE FASE 1}
+    \CommentTok{// ==========================================}
+    \ControlFlowTok{if} \OperatorTok{(}\NormalTok{save\_image }\OperatorTok{==} \DecValTok{0}\OperatorTok{)} \OperatorTok{\{}
+        \CommentTok{// MODALITÀ }\AlertTok{TEST}\CommentTok{: Stampa "Thread,Pixel,Tempo" e chiude}
+        \CommentTok{// Calcoliamo i pixel totali (usiamo long long per evitare limiti di memoria se fai immagini 8K)}
+        \DataTypeTok{long} \DataTypeTok{long}\NormalTok{ total\_pixels }\OperatorTok{=} \OperatorTok{(}\DataTypeTok{long} \DataTypeTok{long}\OperatorTok{)}\NormalTok{width }\OperatorTok{*}\NormalTok{ height}\OperatorTok{;}
+\NormalTok{        cout }\OperatorTok{\textless{}\textless{}}\NormalTok{ num\_threads }\OperatorTok{\textless{}\textless{}} \StringTok{","} \OperatorTok{\textless{}\textless{}}\NormalTok{ total\_pixels }\OperatorTok{\textless{}\textless{}} \StringTok{","} \OperatorTok{\textless{}\textless{}}\NormalTok{ duration}\OperatorTok{.}\NormalTok{count}\OperatorTok{()} \OperatorTok{\textless{}\textless{}} \StringTok{"}\SpecialCharTok{\textbackslash{}n}\StringTok{"}\OperatorTok{;}
+        \ControlFlowTok{return} \DecValTok{0}\OperatorTok{;} 
+    \OperatorTok{\}}
+
+
+\NormalTok{    cerr }\OperatorTok{\textless{}\textless{}} \StringTok{"Calcolo completato in: "} \OperatorTok{\textless{}\textless{}}\NormalTok{ duration}\OperatorTok{.}\NormalTok{count}\OperatorTok{()} \OperatorTok{\textless{}\textless{}} \StringTok{" millisecondi."} \OperatorTok{\textless{}\textless{}}\NormalTok{ endl}\OperatorTok{;}
+\NormalTok{    cerr }\OperatorTok{\textless{}\textless{}} \StringTok{"Salvataggio dell\textquotesingle{}immagine in corso..."} \OperatorTok{\textless{}\textless{}}\NormalTok{ endl}\OperatorTok{;}
+
+    \CommentTok{// ==========================================}
+    \CommentTok{// FASE 2: SCRITTURA SU FILE (NON CRONOMETRATA)}
+    \CommentTok{// ==========================================}
+    
+\NormalTok{    cout }\OperatorTok{\textless{}\textless{}} \StringTok{"P3}\SpecialCharTok{\textbackslash{}n}\StringTok{"}\OperatorTok{;}
+\NormalTok{    cout }\OperatorTok{\textless{}\textless{}}\NormalTok{ width }\OperatorTok{\textless{}\textless{}} \StringTok{" "} \OperatorTok{\textless{}\textless{}}\NormalTok{ height }\OperatorTok{\textless{}\textless{}} \StringTok{"}\SpecialCharTok{\textbackslash{}n}\StringTok{"}\OperatorTok{;}
+\NormalTok{    cout }\OperatorTok{\textless{}\textless{}} \StringTok{"255}\SpecialCharTok{\textbackslash{}n}\StringTok{"}\OperatorTok{;} 
+
+    \ControlFlowTok{for} \OperatorTok{(}\DataTypeTok{int}\NormalTok{ py }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}\NormalTok{ py }\OperatorTok{\textless{}}\NormalTok{ height}\OperatorTok{;} \OperatorTok{++}\NormalTok{py}\OperatorTok{)} \OperatorTok{\{}
+        \ControlFlowTok{for} \OperatorTok{(}\DataTypeTok{int}\NormalTok{ px }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}\NormalTok{ px }\OperatorTok{\textless{}}\NormalTok{ width}\OperatorTok{;} \OperatorTok{++}\NormalTok{px}\OperatorTok{)} \OperatorTok{\{}
+            \CommentTok{// Rileggiamo i dati sequenzialmente (la scrittura su file NON deve essere parallela)}
+            \DataTypeTok{int}\NormalTok{ iteration }\OperatorTok{=}\NormalTok{ image\_data}\OperatorTok{[}\NormalTok{py }\OperatorTok{*}\NormalTok{ width }\OperatorTok{+}\NormalTok{ px}\OperatorTok{];}
+            
+            \DataTypeTok{int}\NormalTok{ r}\OperatorTok{,}\NormalTok{ g}\OperatorTok{,}\NormalTok{ b}\OperatorTok{;}
+\NormalTok{            get\_color}\OperatorTok{(}\NormalTok{iteration}\OperatorTok{,}\NormalTok{ max\_iter}\OperatorTok{,}\NormalTok{ r}\OperatorTok{,}\NormalTok{ g}\OperatorTok{,}\NormalTok{ b}\OperatorTok{);}
+\NormalTok{            cout }\OperatorTok{\textless{}\textless{}}\NormalTok{ r }\OperatorTok{\textless{}\textless{}} \StringTok{" "} \OperatorTok{\textless{}\textless{}}\NormalTok{ g }\OperatorTok{\textless{}\textless{}} \StringTok{" "} \OperatorTok{\textless{}\textless{}}\NormalTok{ b }\OperatorTok{\textless{}\textless{}} \StringTok{" "}\OperatorTok{;}
+        \OperatorTok{\}}
+\NormalTok{        cout }\OperatorTok{\textless{}\textless{}} \StringTok{"}\SpecialCharTok{\textbackslash{}n}\StringTok{"}\OperatorTok{;} 
+    \OperatorTok{\}}
+
+    \ControlFlowTok{return} \DecValTok{0}\OperatorTok{;}
+\OperatorTok{\}}
+\end{Highlighting}
+\end{Shaded}
+
+\#Analisi prestazioni \#considerazioni su possibili variazioni
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{\# Importa la libreria necessaria per leggere il CSV in modo efficiente}
+\FunctionTok{library}\NormalTok{(readr)}
+\FunctionTok{library}\NormalTok{(tidyverse)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{verbatim}
+## -- Attaching core tidyverse packages ------------------------ tidyverse 2.0.0 --
+## v dplyr     1.2.0     v purrr     1.2.1
+## v forcats   1.0.1     v stringr   1.6.0
+## v ggplot2   4.0.2     v tibble    3.3.1
+## v lubridate 1.9.5     v tidyr     1.3.2
+## -- Conflicts ------------------------------------------ tidyverse_conflicts() --
+## x dplyr::filter() masks stats::filter()
+## x dplyr::lag()    masks stats::lag()
+## i Use the conflicted package (<http://conflicted.r-lib.org/>) to force all conflicts to become errors
+\end{verbatim}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\FunctionTok{library}\NormalTok{(ggplot2)}
+\FunctionTok{library}\NormalTok{(scales)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{verbatim}
+## 
+## Caricamento pacchetto: 'scales'
+## 
+## Il seguente oggetto è mascherato da 'package:purrr':
+## 
+##     discard
+## 
+## Il seguente oggetto è mascherato da 'package:readr':
+## 
+##     col_factor
+\end{verbatim}
+
+TPA 2026 -- project 1 Questo è il testo del primo progetto del corso
+``Tecniche di Programmazione Avanzata ed AI'' del Dipartimento di
+Ingegneria Industriale, anno accademico 2025/2026. Istruzioni
+L'esercizio consiste nella progettazione e nell'implementazione di un
+software C++ e OpenMP parallelo, garantendo la correttezza della
+soluzione e utilizzando tutti gli strumenti possibili per aumentarne le
+performance. Nessun codice di partenza è fornito. Lo studente deve
+occuparsi sia della scelta del codice da parallelizzare che della
+progettazione e dell'implementazione. L'implementazione deve includere
+anche una serie di test per verificare il corretto funzionamento del
+codice scritto, così come una relazione che ne discuta le performance in
+funzione del livello di parallelismo scelto. Si escluda dal calcolo del
+tempo di esecuzione la lettura/scrittura da file per evidenziare
+l'andamento delle configurazioni parallele. Tutti i codici devono avere
+un Makefile per la compilazione e l'esecuzione, nel Makefile dovete
+includere un comando di test e creare un comando per eseguire i vari
+test (ad esempio, passando come parametro del main la dimensione
+dell'input, il numero di thread, o altri parametri di parallelismo).
+Tutti gli input e gli output devono essere scritti su file (forniti da
+voi), non ci deve essere nessun comando da fornire per eseguire il
+codice. La consegna deve avvenire via GitHub entro il 25 Aprile 2026
+alle ore 23:59. Valutazione Voto lavoro svolto 18 Scelta di un codice
+fra i proposti in seguito e fornire un'implementazione parallela
+funzionante senza studio di performance 22 In aggiunta, studio delle
+performance al variare della dimensione del problema da risolvere (e.g.,
+aumentando la dimensione della matrice) 25 In aggiunta, studio della
+variazione delle performance in base alla variazione del parallelismo
+(numero di thread, distribuzione del lavoro dei threads) 28 In aggiunta,
+studio della variazione delle performance in base al numero di variabili
+condivise/private, e in base al modo di scheduling dei threads. 30-30L
+In aggiunta, ottimizzazione delle performance in base al sistema in cui
+viene eseguito il codice (numero di core, cache, memoria) +2 punti
+Scelta di un codice diverso da quelli suggeriti (informarmi prima di
+iniziare il lavoro sul codice che avete scelto). Se il voto superasse la
+lode, il punteggio rimanente andrá a sommarsi al secondo progetto.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{df\_tempi\_threads }\OtherTok{\textless{}{-}} \FunctionTok{read\_csv}\NormalTok{(}\StringTok{"times\_par.csv"}\NormalTok{)}
+
+\FunctionTok{head}\NormalTok{(df\_tempi\_threads)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{verbatim}
+## # A tibble: 6 x 3
+##   Thread  Pixels Time_ms
+##    <dbl>   <dbl>   <dbl>
+## 1      2 8294400   17021
+## 2      2 8294400   17054
+## 3      2 8294400   17038
+## 4      2 8294400   17055
+## 5      2 8294400   17067
+## 6      2 8294400   17095
+\end{verbatim}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{df\_tempi\_pixels }\OtherTok{\textless{}{-}} \FunctionTok{read\_csv}\NormalTok{(}\StringTok{"times\_workload.csv"}\NormalTok{)}
+
+\FunctionTok{head}\NormalTok{(df\_tempi\_pixels)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{verbatim}
+## # A tibble: 6 x 3
+##   Thread  Pixels Time_ms
+##    <dbl>   <dbl>   <dbl>
+## 1      8 1000000     581
+## 2      8 1000000     585
+## 3      8 1000000     587
+## 4      8 1000000     586
+## 5      8 1000000     585
+## 6      8 1000000     585
+\end{verbatim}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{df\_seq }\OtherTok{\textless{}{-}} \FunctionTok{read\_csv}\NormalTok{(}\StringTok{"times\_seq.csv"}\NormalTok{)}
+\FunctionTok{head}\NormalTok{(df\_seq)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{verbatim}
+## # A tibble: 6 x 3
+##   Thread  Pixels Time_ms
+##    <dbl>   <dbl>   <dbl>
+## 1      1 8294400   33853
+## 2      1 8294400   33899
+## 3      1 8294400   33811
+## 4      1 8294400   33922
+## 5      1 8294400   33808
+## 6      1 8294400   33800
+\end{verbatim}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{mean\_seq }\OtherTok{\textless{}{-}} \FunctionTok{mean}\NormalTok{(df\_seq}\SpecialCharTok{$}\NormalTok{Time\_ms)}
+\NormalTok{(mean\_seq}\SpecialCharTok{*}\DecValTok{10}\SpecialCharTok{\^{}{-}}\DecValTok{3}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{verbatim}
+## [1] 33.823
+\end{verbatim}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{\# 1. Creiamo e salviamo il grafico ggplot in una variabile chiamata \textquotesingle{}p\textquotesingle{}}
+\NormalTok{p\_threads }\OtherTok{\textless{}{-}} \FunctionTok{ggplot}\NormalTok{(}\AttributeTok{data =}\NormalTok{ df\_tempi\_threads, }\FunctionTok{aes}\NormalTok{(}\AttributeTok{x =}\NormalTok{ Thread, }\AttributeTok{y =}\NormalTok{ Time\_ms)) }\SpecialCharTok{+}
+  
+  \CommentTok{\# I punti reali}
+  \FunctionTok{geom\_point}\NormalTok{(}\AttributeTok{color =} \StringTok{"blue"}\NormalTok{, }\AttributeTok{size =} \FloatTok{1.5}\NormalTok{, }\AttributeTok{alpha =} \FloatTok{0.7}\NormalTok{) }\SpecialCharTok{+}
+  
+  \CommentTok{\# TORNAMO AL LOESS: Ora che l\textquotesingle{}asse sarà logaritmico, non impazzirà più}
+  \CommentTok{\# span = 0.8 regola la "rigidità" della curva. Se la vuoi più "serpentina", abbassalo a 0.5}
+  \FunctionTok{geom\_smooth}\NormalTok{(}\AttributeTok{method =} \StringTok{"loess"}\NormalTok{, }\AttributeTok{span =} \FloatTok{0.4}\NormalTok{, }\AttributeTok{color =} \StringTok{"green"}\NormalTok{, }\AttributeTok{fill =} \StringTok{"red"}\NormalTok{, }\AttributeTok{alpha =} \FloatTok{0.7}\NormalTok{) }\SpecialCharTok{+}
+  
+  \CommentTok{\# Testi del grafico}
+  \FunctionTok{labs}\NormalTok{(}
+    \AttributeTok{title =} \StringTok{"Analisi Scalabilità Reale: Tempo vs Thread"}\NormalTok{,}
+    \AttributeTok{x =} \StringTok{"Numero di Thread (Scala Log base 2)"}\NormalTok{,}
+    \AttributeTok{y =} \StringTok{"Tempo di esecuzione (ms)"}
+\NormalTok{  ) }\SpecialCharTok{+}
+  
+  \FunctionTok{theme\_minimal}\NormalTok{() }\SpecialCharTok{+}
+  
+  \CommentTok{\# LA VERA MAGIA: Trasformiamo l\textquotesingle{}asse X in base 2.}
+  \FunctionTok{scale\_x\_continuous}\NormalTok{(}\AttributeTok{trans =} \StringTok{"log2"}\NormalTok{, }\AttributeTok{breaks =} \FunctionTok{unique}\NormalTok{(df\_tempi\_threads}\SpecialCharTok{$}\NormalTok{Thread))}
+
+\CommentTok{\# 2. Trasformiamo \textquotesingle{}p\textquotesingle{} in un grafico interattivo}
+\NormalTok{p\_threads}
+\end{Highlighting}
+\end{Shaded}
+
+\pandocbounded{\includegraphics[keepaspectratio]{ReportMandelbrot_files/figure-latex/grafico-interattivo-definitivo-1.pdf}}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{p\_pixels }\OtherTok{\textless{}{-}} \FunctionTok{ggplot}\NormalTok{(}\AttributeTok{data =}\NormalTok{ df\_tempi\_pixels, }\FunctionTok{aes}\NormalTok{(}\AttributeTok{x =}\NormalTok{ Pixels, }\AttributeTok{y =}\NormalTok{ Time\_ms)) }\SpecialCharTok{+}
+  
+  \CommentTok{\# I punti con jitter per vedere tutte le misurazioni}
+  \FunctionTok{geom\_jitter}\NormalTok{(}\AttributeTok{color =} \StringTok{"blue"}\NormalTok{, }\AttributeTok{size =} \DecValTok{2}\NormalTok{, }\AttributeTok{alpha =} \FloatTok{0.7}\NormalTok{, }\AttributeTok{width =} \FloatTok{0.05}\NormalTok{, }\AttributeTok{height =} \DecValTok{0}\NormalTok{) }\SpecialCharTok{+}
+  
+  \CommentTok{\# La regressione Lineare semplice (formula = y \textasciitilde{} x è il default)}
+  \CommentTok{\# IMPORTANTE: alpha = 0.2 così l\textquotesingle{}intervallo rosso è semi{-}trasparente}
+  \FunctionTok{geom\_smooth}\NormalTok{(}\AttributeTok{method =} \StringTok{"lm"}\NormalTok{, }\AttributeTok{formula =}\NormalTok{ y }\SpecialCharTok{\textasciitilde{}}\NormalTok{ x, }\AttributeTok{color =} \StringTok{"green"}\NormalTok{, }\AttributeTok{fill =} \StringTok{"red"}\NormalTok{, }\AttributeTok{alpha =} \FloatTok{0.2}\NormalTok{) }\SpecialCharTok{+}
+  
+  \CommentTok{\# Testi del grafico}
+  \FunctionTok{labs}\NormalTok{(}
+    \AttributeTok{title =} \StringTok{"Analisi Scalabilità: Tempo vs Pixel"}\NormalTok{,}
+    \AttributeTok{subtitle =} \StringTok{"Andamento lineare O(N) confermato dalla retta di regressione"}\NormalTok{,}
+    \AttributeTok{x =} \StringTok{"Numero totale di Pixel"}\NormalTok{,}
+    \AttributeTok{y =} \StringTok{"Tempo di esecuzione (ms)"}
+\NormalTok{  ) }\SpecialCharTok{+}
+  
+  \FunctionTok{theme\_minimal}\NormalTok{()}
+
+\NormalTok{p\_pixels}
+\end{Highlighting}
+\end{Shaded}
+
+\pandocbounded{\includegraphics[keepaspectratio]{ReportMandelbrot_files/figure-latex/grafico-interattivo-corretto-1.pdf}}
+
+\end{document}

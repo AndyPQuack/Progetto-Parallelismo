@@ -1,0 +1,1082 @@
+---
+title: "Report su analisi efficenza codice parallelo"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    df_print: paged
+date: "2026-04-06"
+---
+Andrea Pasquali matr.247937
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Il frattale di Mandelbrot
+
+Come codice da implimentare e poi studiarne le prestazioni per il progetto ho scelto il calcolo del frattale di Mandelbrot, l'idea di base è quella di sviluppare un'immagine 2D i cui pixel sono colorati sulla base del calcolo del celebre insieme matematico.
+
+L'insieme di Mandelbrot viene calcolato iterando su ogni punto del piano complesso in cui viene definita una specifica successione quadratica ricorsiva. Operativamente, ogni pixel dell'immagine 2D da generare viene mappato su una coordinata del piano, che corrisponde a un numero complesso $c = x + iy$ (dove $x$ rappresenta la parte reale e $y$ la parte immaginaria). Per esplorare la natura di ciascun punto $c$, si costruisce e si valuta la seguente successione:
+
+$$z_0 = 0$$
+$$z_{n+1} = z_n^2 + c$$
+Il calcolo procede in modo iterativo. Matematicamente, un punto $c$ è considerato appartenente all'insieme di Mandelbrot se e solo se la sua successione associata rimane limitata, ovvero non diverge verso l'infinito all'aumentare di $n$. È noto che se il modulo del numero complesso $|z_n|$ supera strettamente il valore di $2$, la successione è inevitabilmente destinata a divergere.Dal punto di vista computazionale, non essendo possibile eseguire un numero infinito di iterazioni, l'algoritmo implementato in cpp introduce un limite massimo prefissato di cicli, definito come max_iter. A ogni passo, il programma verifica la distanza del punto $z_n$ dall'origine:
+
+$$|z_n| = \sqrt{\text{Re}(z_n)^2 + \text{Im}(z_n)^2}$$
+Per ragioni di ottimizzazione prestazionale, al posto della radice quadrata si valuta la condizione equivalente sui quadrati, fermando il ciclo non appena:
+
+$$\text{Re}(z_n)^2 + \text{Im}(z_n)^2 > 4$$
+Se questa condizione di "fuga" si verifica prima che il contatore raggiunga max_iter, il punto viene classificato come esterno all'insieme. Il numero esatto di iterazioni compiute prima della fuga viene quindi utilizzato come parametro per assegnare una specifica sfumatura di colore al pixel, dando origine alle complesse gradazioni visive che circondano il frattale. Se, al contrario, il limite max_iter viene raggiunto senza che la soglia venga mai superata, il punto è assunto come elemento interno all'insieme e il rispettivo pixel viene tipicamente colorato di nero.
+
+```{r, echo=FALSE, fig.align='center', out.width='70%', fig.cap= "frattale di Mandelbrot"}
+knitr::include_graphics("Frattale2.png")
+```
+
+```{r, echo=FALSE, fig.align='center', out.width='70%', fig.cap= "Zoom sul frattale"}
+
+knitr::include_graphics("Frattale1.png")
+```
+
+# Codice cpp ottimizzato
+
+## Lettura da termininale e setup delle variabili
+
+Legge e valida i parametri passati da riga di comando (dimensioni, coordinate, numero di thread, flag di salvataggio). Successivamente, imposta il numero di thread per OpenMP, calcola le proporzioni per la mappatura dei pixel sul piano cartesiano (dx e dy) e alloca in memoria il vettore che conterrà i dati dell'immagine
+
+```cpp
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+int main(int argc, char* argv[]) {
+
+    if (argc != 10) {
+        cerr << "Errore: numero di parametri errato." << endl;
+        cerr << "Uso: " << argv[0] << " <WIDTH> <HEIGHT> <MAX_ITER> <X_MIN> <X_MAX> <Y_MIN> <Y_MAX> <THREADS> <SAVE_IMAGE>" << endl;
+        return 1;
+    }
+
+    int width = atoi(argv[1]);
+    int height = atoi(argv[2]);
+    int max_iter = atoi(argv[3]);
+    double x_min = atof(argv[4]);
+    double x_max = atof(argv[5]);
+    double y_min = atof(argv[6]);
+    double y_max = atof(argv[7]);
+    
+    int num_threads = atoi(argv[8]);
+
+    int save_image = atoi(argv[9]);
+
+    (void)num_threads;
+
+    #ifdef _OPENMP
+    omp_set_num_threads(num_threads);
+    #endif
+
+    double dx = (x_max - x_min) / width;
+    double dy = (y_max - y_min) / height;
+
+    vector<int> image_data(width * height);
+```
+
+## Calcolo del frattale cronometrato
+
+Avvia il timer, esegue l'algoritmo per l'insieme di Mandelbrot distribuendo il lavoro sulle righe dell'immagine in parallelo ai vari thread  usando dynamic per bilanciare il carico, e infine ferma il timer registrando i millisecondi impiegati.
+
+```cpp    
+   
+    auto start_time = high_resolution_clock::now();
+
+    #pragma omp parallel for schedule(dynamic)
+    
+    for (int py = 0; py < height; ++py) {
+        double y0 = y_max - py * dy; 
+
+        for (int px = 0; px < width; ++px) {
+            double x0 = x_min + px * dx;
+
+            double x = 0.0;
+            double y = 0.0;
+            int iteration = 0;
+
+            while (x * x + y * y <= 4.0 && iteration < max_iter) {
+                double xtemp = x * x - y * y + x0;
+                y = 2 * x * y + y0;
+                x = xtemp;
+                iteration++;
+            }
+            
+            image_data[py * width + px] = iteration;
+        }
+    }
+
+    auto end_time = high_resolution_clock::now();
+    auto duration = duration_cast<milliseconds>(end_time - start_time);
+```
+## Fase finale, distinizione modalità test o generazione immagine
+
+Seleziona l'output in base alla modalità rischiesta. Se in modalità "test" (save_image == 0), stampa una riga stile CSV con i dati sulle prestazioni. Se in modalità "immagine", scrive a terminale l'intestazione e i pixel per generare un'immagine in formato PPM.
+
+```cpp 
+
+    if (save_image == 0) {
+        long long total_pixels = (long long)width * height;
+        cout << num_threads << "," << total_pixels << "," << duration.count() << "\n";
+        return 0; 
+    }
+
+
+    cerr << "Calcolo completato in: " << duration.count() << " millisecondi." << endl;
+    cerr << "Salvataggio dell'immagine in corso..." << endl;
+    
+    cout << "P3\n";
+    cout << width << " " << height << "\n";
+    cout << "255\n"; 
+
+    for (int py = 0; py < height; ++py) {
+        for (int px = 0; px < width; ++px) {
+
+            int iteration = image_data[py * width + px];
+            
+            int r, g, b;
+            get_color(iteration, max_iter, r, g, b);
+            cout << r << " " << g << " " << b << " ";
+        }
+        cout << "\n"; 
+    }
+
+    return 0;
+}
+```
+## Funzione che colora i pixel
+
+Assegna un colore RGB a ogni pixel in base a quante iterazioni ha impiegato per uscire dall'insieme. Usa un'equazione polinomiale per creare una sfumatura fluida. Se invece il punto non sfugge mai e raggiunge il limite (max_iter), viene considerato parte dell'insieme di Mandelbrot e colorato di nero.
+
+```cpp
+void get_color(int iter, int max_iter, int &r, int &g, int &b) {
+    if (iter == max_iter) {
+        r = 0; g = 0; b = 0; 
+    } else {
+
+        int color_speed = 100; 
+        
+        double t = (double)(iter % color_speed) / (double)color_speed;
+        
+        b = (int)(9 * (1 - t) * t * t * t * 255);
+        g = (int)(15 * (1 - t) * (1 - t) * t * t * 255);
+        r = (int)(8.5 * (1 - t) * (1 - t) * (1 - t) * t * 255);
+    }
+}
+```
+
+# Analisi prestazioni
+
+Per l'analisi delle prestazioni e per i vari test ho scelto di calcolare il frattale in una zona molto celebre del frattale per le forme molto singolari che assume se impostato bene il miscelmento dei colori, la Seahorse Valley rappresentata nell'immagine sottostante.
+
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE,}
+
+library(readr)
+library(tidyverse)
+library(ggplot2)
+library(scales)
+library(dplyr)
+```
+
+```{r, echo=FALSE, fig.align='center', out.width='70%', fig.cap= "Seahorse Valley"}
+knitr::include_graphics("Seahorse_valley.png")
+```
+
+## Caricamento dati
+
+```{r caricamento-dati, message=FALSE, warning=FALSE, echo=FALSE}
+
+df_seq <- read.csv("times_seq.csv")
+df_par <- read.csv("times_par.csv")
+df_workload <- read.csv("times_workload.csv")
+df_workload_seq <- read.csv("times_workload_seq.csv")
+df_iter_seq <- read.csv("times_iter_seq.csv")
+df_iter_par <- read.csv("times_iter_par.csv")
+df_weak <- read.csv("weakscaling.csv")
+
+
+
+
+df_weak_summary <- df_weak %>%
+  group_by(Thread, Pixels) %>%
+  summarize(Tempo_Medio = mean(Time_ms, na.rm = TRUE), .groups = 'drop')
+
+tempo_base_weak <- df_weak_summary %>%
+  filter(Thread == 1) %>%
+  pull(Tempo_Medio)
+
+df_weak_summary <- df_weak_summary %>%
+  mutate(
+    Efficienza = tempo_base_weak / Tempo_Medio,
+    Speedup = Thread * Efficienza
+  )
+
+
+
+
+tempo_seq_base <- mean(df_seq$Time_ms, na.rm = TRUE)
+
+df_scalabilita <- df_par %>%
+  group_by(Thread) %>%
+  summarize(Tempo_Parallelo = mean(Time_ms, na.rm = TRUE)) %>%
+  mutate(
+    Tempo_Sequenziale = tempo_seq_base,
+    Speedup = Tempo_Sequenziale / Tempo_Parallelo,
+    Efficienza = Speedup / Thread
+  )
+
+
+
+
+
+
+medie_seq_workload <- df_workload_seq %>%
+  group_by(Pixels) %>%
+  summarize(Tempo_Sequenziale_Workload = mean(Time_ms, na.rm = TRUE))
+
+df_workload_summary <- df_workload %>%
+  group_by(Pixels) %>%
+  summarize(Tempo_Parallelo_Workload = mean(Time_ms, na.rm = TRUE)) %>%
+  
+  left_join(medie_seq_workload, by = "Pixels") %>%
+  mutate(
+
+    Speedup = Tempo_Sequenziale_Workload / Tempo_Parallelo_Workload,
+    Efficienza = Speedup / 8 # Assumiamo 8 thread nel test workload
+  )
+
+
+
+
+
+
+
+
+# 1. Calcolo delle medie per il Sequenziale
+medie_iter_seq <- df_iter_seq %>%
+  group_by(Iterations) %>%
+  summarize(Tempo_Medio = mean(Time_ms, na.rm = TRUE)) %>%
+  mutate(Versione = "Sequenziale (1 Thread)")
+
+# 2. Calcolo delle medie per il Parallelo
+medie_iter_par <- df_iter_par %>%
+  group_by(Iterations) %>%
+  summarize(Tempo_Medio = mean(Time_ms, na.rm = TRUE)) %>%
+  mutate(Versione = "Parallelo (8 Thread)") # Sostituisci 8 se hai usato un altro numero
+
+# 3. tabella temporanea con i soli tempi sequenziali 
+tempi_base_seq <- medie_iter_seq %>%
+  select(Iterations, Tempo_Base_Seq = Tempo_Medio)
+
+# 4. Unione delle tabelle 
+df_iter_summary <- bind_rows(medie_iter_seq, medie_iter_par) %>%
+  left_join(tempi_base_seq, by = "Iterations") %>%
+  mutate(
+    Speedup = Tempo_Base_Seq / Tempo_Medio,
+
+    Efficienza = ifelse(Versione == "Sequenziale (1 Thread)", 1, Speedup / 8) 
+  ) %>%
+  select(-Tempo_Base_Seq)
+
+```
+
+## Analsi scalabilità
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE,}
+head(df_scalabilita)
+```
+
+
+### Andamento num_Threads vs Tempo
+
+
+L' esecuzione del codice senza blocchi paralleli viene completata in:
+```{r, echo=FALSE, warning=FALSE, message=FALSE,}
+tempo_seq_base/1000
+```
+```{r, echo=FALSE, fig.align='center', out.width='70%', fig.cap= "utilizzo cpu a 1 thread"}
+knitr::include_graphics("1thread2.png")
+```
+
+notare come nell'immagine il tempo di esecuzione sia più alto rispetto alla media, questo non è dovuto alla sfortuna di aver eseguito un campione che ha impiegato più della media ma è perchè nel programma di profiling(Visual Studio Community) viene calcolato anche il tempo di scrittura in memoria.
+
+```{r, echo=FALSE, fig.align='center', out.width='70%', fig.cap= "utilizzo cpu a 1 thread"}
+knitr::include_graphics("8thread.png")
+```
+Anche qui come nell'immagine precedente il tempo di esecuzione è più alto della media perchè nel calcolo viene contata la scirttura dei valori.
+
+```{r grafico-thread-medie, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+
+ggplot(data = df_scalabilita, aes(x = Thread, y = Tempo_Parallelo)) +
+  geom_line(color = "green", size = 1) +
+  geom_point(color = "green", size = 2.5) +
+  labs(
+    title = "Analisi Scalabilità: Andamento del Tempo Medio",
+    x = "Numero di Thread (Scala Log base 2)",
+    y = "Tempo medio di esecuzione (ms)"
+  ) +
+  theme_minimal() +
+  scale_x_continuous(trans = "log2", breaks = unique(df_scalabilita$Thread))
+```
+
+Il grafico illustra l'andamento del tempo medio di esecuzione (asse Y, in millisecondi) al variare del numero di thread utilizzati (asse X, in scala logaritmica in base 2). La curva mostra una tipica conformazione a "L", caratteristica dei test di Strong Scaling, in cui la dimensione del problema (risoluzione del frattale e iterazioni) rimane fissa mentre si aumentano le risorse di calcolo.
+
+Interpretazione dei dati e dimostrazione dell'efficienza: Analizzando i dati incrociati con la versione sequenziale, possiamo evincere tre fasi principali che dimostrano chiaramente l'efficacia della parallelizzazione:
+
+Zona di alta scalabilità (2 - 16 thread):Nella prima parte del grafico, osserviamo un crollo drastico e lineare del tempo di esecuzione.Il tempo sequenziale medio si attesta sui 55.204 ms. Passando a soli 2 thread, il tempo si dimezza a circa 28.030 ms, registrando uno speedup di $1.97$.Il tempo continua a scendere vertiginosamente fino al picco di prestazione che si registra a 16 thread, raggiungendo un tempo di circa 4.726 ms. Questo rappresenta uno speedup massimo di circa $11.68$.
+
+Zona di saturazione (32 - 1024 thread):Dopo i 16 thread, il grafico si appiattisce visibilmente. A 32 e 64 thread il tempo si stabilizza intorno ai 4.700 ms e non diminuisce più.Questo plateau indica che è stato raggiunto il limite hardware della macchina su cui ho eseguito il test che effettivamente dispone di 16 core logici, infatti aggiungere ulteriori thread non porta alcun beneficio reale in quanto i core fisici sono già tutti occupati.
+
+Zona di degrado per Overhead (> 1024 thread):Nella coda finale del grafico, con migliaia di thread la curva inizia a risalire leggermente (superando i 5.200 ms).Questo dimostra il costo di overhead: il sistema impiega più tempo a creare e gestire migliaia di thread.
+
+
+
+### Speed-up Multithread
+```{r grafico-speedup-thread, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+
+ggplot(data = df_scalabilita, aes(x = Thread, y = Speedup)) +
+  
+  geom_line(color = "blue", size = 1) +
+  geom_point(color = "blue", size = 2.5) +
+  
+  labs(
+    title = "Strong Scaling: Speedup vs Numero di Thread",
+    x = "Numero di Thread",
+    y = "Speedup (Volte più veloce)"
+  ) +
+  theme_minimal() +
+  scale_x_continuous(trans = "log2", breaks = unique(df_scalabilita$Thread))
+```
+
+Nel grafico viene illustrato lo Speedup, ovvero il fattore di accelerazione ottenuto con la versione parallela rispetto a quella sequenziale. 
+Lo speedup viene calcolato come il rapporto tra il tempo di esecuzione sequenziale e il tempo di esecuzione parallelo ($Speedup = T_{seq} / T_{par}$). Sull'asse Y leggiamo "quante volte è più veloce" il programma, mentre sull'asse X abbiamo il numero di thread (in scala logaritmica)
+
+La curva blu racconta  il "guadagno prestazionale" dell'esecuzione, evidenziando tre fasi distinte:
+
+Fase di Crescita  [2 - 16 Thread]:Nella prima sezione, la curva sale in modo ripido.A 2 thread, il programma è quasi 2 volte più veloce (speedup di circa 1.97).A 4 thread, è quasi 4 volte più veloce (speedup ~3.72).
+
+Questo andamento dimostra che il frattale di Mandelbrot scala in modo eccellente.
+Finché ci sono core fisici liberi sulla CPU, raddoppiare i thread significa quasi raddoppiare le prestazioni.
+
+Fase di Saturazione e Picco [16 Thread]:La curva raggiunge il suo apice a 16 thread. Il guadagno massimo registrato è di circa 11.8 volte rispetto alla versione sequenziale.Questo punto di flesso rappresenta il limite architetturale della macchina di test, tutti i core disponibili sono stati saturati.
+
+Fase di Decadimento (Overhead) [> 512 Thread]:Nella parte destra del grafico, la curva inizia a scendere lentamente. A 17.000 thread, lo speedup scende a circa 10.5x.Questo declino visibile è la prova tangibile del costo di overhead. Inserire nel sistema migliaia di thread costringe il sistema operativo a un carico di lavoro oneroso per gestirli e il tempo perso a "gestire il traffico" dei thread inizia a erodere i benefici del parallelismo.
+
+### Efficienza Multithread
+
+```{r grafico-efficienza-thread, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+
+ggplot(data = df_scalabilita, aes(x = Thread, y = Efficienza)) +
+  
+  geom_line(color = "purple", size = 1) +
+  geom_point(color = "purple", size = 2.5) +
+  
+  labs(
+    title = "Strong Scaling: Efficienza vs Numero di Thread",
+    x = "Numero di Thread",
+    y = "Efficienza"
+  ) +
+  theme_minimal() +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) + # Mostra l'asse Y in percentuale
+  scale_x_continuous(trans = "log2", breaks = unique(df_scalabilita$Thread))
+```
+
+Il grafico illustra l'Efficienza Parallela, calcolata come il rapporto tra lo Speedup e il numero di thread utilizzati ($E = S / p$). Questo valore, espresso in percentuale sull'asse Y, ci indica la frazione di tempo in cui i thread sono effettivamente impegnati in calcoli utili rispetto al tempo totale.
+
+La curva viola fornisce un'indicazione chiara su quale sia il compromesso ideale tra prestazioni e spreco di risorse, evidenziando tre dinamiche chiave:
+
+Zona di Alta Efficienza (2 - 16 thread):Nella fase iniziale, l'algoritmo mantiene un'efficienza eccellente. A 2 thread, l'efficienza sfiora la perfezione attestandosi al 98.5%. Man mano che aggiungiamo thread, l'efficienza cala fisiologicamente a causa dei minimi costi di gestione, ma si mantiene su livelli ottimali: a 8 thread è ancora all'84.5%, e al punto di massimo speedup (16 thread), l'efficienza è ancora molto buona, superando il 73%. Questo dimostra che fino a 16 thread le risorse vengono sfruttate in modo reale e proficuo.
+
+Crollo dell'Efficienza (32 - 128 thread):Superati i 16 thread, osserviamo un tracollo vertiginoso della curva. A 32 thread, l'efficienza si dimezza bruscamente scendendo a circa 36.8%, e a 64 thread è già crollata al 18.2%. Poiché lo speedup massimo si è già stabilizzato intorno a 11.8x, aggiungere nuovi thread al denominatore fa crollare matematicamente l'efficienza. Questo conferma ancora una volta che stiamo assegnando thread logici in eccedenza rispetto ai core fisici realmente disponibili sull'hardware.
+
+Spreco di Risorse (> 256 thread):Nella lunga coda del grafico, l'efficienza tende asintoticamente allo zero (raggiungendo lo 0.06% a 17.000 thread). In questa fase, la stragrande maggioranza della potenza computazionale teoricamente messa in campo viene dissipata nell'attesa, rendendo questa configurazione non solo inutile ai fini prestazionali, ma altamente inefficiente dal punto di vista del consumo di risorse del sistema.
+
+
+Conclusione: L'analisi dell'efficienza conferma che l'implementazione parallela del frattale di Mandelbrot ha un "punto di ottimo" a 16 thread. In questa configurazione si ottiene il massimo abbattimento dei tempi mantenendo un'efficienza superiore al 70%. Andare oltre questo limite non migliora le prestazioni e porta a un grave spreco di cicli di CPU, dimostrando l'importanza di bilanciare il livello di parallelismo con le specifiche fisiche della macchina ospite.
+
+## Analisi Workload
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE,}
+head(df_workload_summary)
+```
+
+### Andamento Num_pixels vs Tempo
+```{r grafico-pixel-medie, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+
+ggplot(data = df_workload_summary, aes(x = Pixels)) +
+  geom_line(aes(y = Tempo_Parallelo_Workload, color = "Parallelo (8 Thread)"), size = 1) +
+  geom_point(aes(y = Tempo_Parallelo_Workload, color = "Parallelo (8 Thread)"), size = 2.5) +
+  geom_line(aes(y = Tempo_Sequenziale_Workload, color = "Sequenziale (1 Thread)"), size = 1) +
+  geom_point(aes(y = Tempo_Sequenziale_Workload, color = "Sequenziale (1 Thread)"), size = 2.5) +
+  scale_color_manual(values = c("Parallelo (8 Thread)" = "green", "Sequenziale (1 Thread)" = "red")) +
+  labs(
+    title = "Analisi Workload: Confronto Tempo Medio Sequenziale vs Parallelo",
+    x = "Numero totale di Pixel",
+    y = "Tempo medio di esecuzione (ms)",
+    color = "Versione"
+  ) +
+  theme_minimal() +
+  scale_x_continuous(labels = function(x) format(x, scientific = FALSE))
+```
+
+Il frattale di Mandelbrot viene calcolato pixel per pixel. Per ogni singolo punto dell'immagine, l'algoritmo esegue una serie di calcoli (le iterazioni) per determinare il suo colore.Dal punto di vista matematico e computazionale, il lavoro totale ($W$) che la CPU deve svolgere è direttamente proporzionale al numero totale di pixel ($N$), assumendo che il limite massimo di iterazioni rimanga costante, in formula: $W \propto N$.
+
+Poiché la quantità di lavoro raddoppia, anche il tempo di esecuzione raddoppia. Questo genera una relazione lineare perfetta, visibile nel grafico come una retta costante.
+
+Il grafico mette a confronto l'andamento del tempo medio di esecuzione in funzione del carico di lavoro (il workload), rappresentato dal numero totale di pixel calcolati. Vengono confrontate due configurazioni: l'esecuzione sequenziale (1 thread, linea rossa) e un'esecuzione parallela di riferimento (8 thread, linea verde).
+
+Entrambe le linee mostrano un andamento rigorosamente lineare. Questo è un risultato coerente con la natura matematica dell'algoritmo di Mandelbrot.
+La differenza cruciale risiede nella pendenza (il coefficiente angolare) delle due rette.La retta rossa (sequenziale) ha una pendenza molto elevata, dimostrando che al crescere della risoluzione, il tempo esplode rapidamente superando i 150.000 ms per 25 milioni di pixel.La retta verde (parallela a 8 thread), pur mantenendo la sua coerenza lineare, ha una pendenza notevolmente inferiore. Il carico viene distribuito su 8 esecutori, permettendo di calcolare un'immagine da 25 milioni di pixel in una frazione del tempo richiesto dalla controparte sequenziale.
+
+Viene quindi dimostrata non solo la convenienza assoluta del parallelismo, ma anche la sua solidità strutturale: la gestione parallela (overhead, scheduling) non altera la linearità dell'algoritmo. L'implementazione parallela scala in modo efficiente ed "elegante" al crescere della mole di dati da elaborare, confermandosi robusta per immagini ad altissima risoluzione.
+
+### Speed-up Workload con num. Pixels
+
+```{r grafico-speedup-workload, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+
+ggplot(data = df_workload_summary, aes(x = Pixels, y = Speedup)) +
+  geom_line(color = "orange", size = 1, na.rm = TRUE) +
+  geom_point(color = "orange", size = 2.5, na.rm = TRUE) +
+  labs(
+    title = "Speedup vs Dimensione Workload (Pixel)",
+    x = "Numero totale di Pixel",
+    y = "Speedup"
+  ) +
+  theme_minimal() +
+  scale_x_continuous(labels = function(x) format(x, scientific = FALSE)) +
+  coord_cartesian(ylim = c(6, 7))
+```
+
+Il motivo matematico per cui la linea è di fatto "piatta" è una conseguenza diretta del grafico precedente. 
+Dato che il tempo di esecuzione è proporzionale al numero di pixel ($N$), possiamo scrivere i tempi come:$$T_{seq} = k_{seq} \cdot N$$$$T_{par} = k_{par} \cdot N$$Quando andiamo a calcolare lo speedup, il numero di pixel ($N$) si annulla:$$Speedup = \frac{T_{seq}}{T_{par}} = \frac{k_{seq} \cdot N}{k_{par} \cdot N} = \frac{k_{seq}}{k_{par}}$$Essendo $k_{seq}$ e $k_{par}$ delle costanti, lo speedup deve essere una costante. 
+
+Le piccolissime oscillazioni che si vedono sono semplici fluttuazioni statistiche minime, rumore di fondo del sistema operativo durante i test(che per carichi meno onerosi risulta più significativo).
+
+Il grafico analizza come varia lo Speedup mantenendo fisso il numero di thread (8) e aumentando progressivamente il carico di lavoro, ovvero la risoluzione totale del frattale da calcolare (da poche migliaia fino a 25 milioni di pixel).
+A una prima occhiata, la curva potrebbe apparire frastagliata, ma osservando la scala dell'asse Y si evince che le variazioni sono microscopiche (comprese tra 6.58 e 6.70). Lo Speedup si mantiene di fatto costante a un valore medio di circa 6.6x, indipendentemente dalla dimensione dell'immagine elaborata.
+
+Questo andamento costante è il risultato teorico atteso e conferma la bontà dell'implementazione. Essendo il problema intrinsecamente lineare rispetto al numero di pixel da calcolare per entrambe le versioni (sequenziale e parallela), il loro rapporto (Speedup) deve necessariamente convergere a una costante. 
+
+Il grafico dimostra l'eccellente robustezza dell'algoritmo parallelo: l'overhead di parallelizzazione viene ammortizzato istantaneamente anche per workload molto piccoli, e la gestione di immagini ad altissima risoluzione non degrada l'efficienza dei thread, garantendo un vantaggio prestazionale stabile e scalabile sui dati.
+
+
+
+### Efficenza Workload con num. Pixels
+
+Mantenendo fisso il numero di thread ($p = 8$) e aumentando progressivamente la dimensione del carico di lavoro, si osserva che le curve di Speedup ed Efficienza presentano un andamento geometricamente identico. Questa sovrapponibilità è la diretta conseguenza della relazione matematica che lega le due metriche: l'Efficienza è definita come il rapporto tra lo Speedup e il numero di thread impiegati ($E = \frac{S}{p}$). Essendo $p$ una costante (8) in questo scenario, l'Efficienza rappresenta semplicemente lo Speedup scalato di un fattore $\frac{1}{8}$.
+
+### Andamento Workload num. Iterazioni vs Tempo
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE,}
+head(df_iter_summary)
+```
+
+```{r grafico-andamento-workload, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+
+ggplot(data = df_iter_summary, aes(x = Iterations, y = Tempo_Medio, color = Versione)) +
+  
+  geom_line(size = 1) +
+  geom_point(size = 2.5) +
+  
+  scale_color_manual(values = c("Sequenziale (1 Thread)" = "red", "Parallelo (8 Thread)" = "purple")) +
+  
+  # Testi del grafico
+  labs(
+    title = "Iteration Scaling: Andamento del Tempo rispetto alle Iterazioni",
+    subtitle = "Confronto tra esecuzione sequenziale e parallela",
+    x = "Numero massimo di Iterazioni (max_iter)",
+    y = "Tempo medio di esecuzione (ms)",
+    color = "Modalità di esecuzione"
+  ) +
+  
+  theme_minimal() +
+  
+  # Per evitare che R scriva i numeri sull'asse X in notazione scientifica
+  scale_x_continuous(labels = function(x) format(x, scientific = FALSE))
+
+
+```
+
+Il grafico mette a confronto i tempi di esecuzione della versione sequenziale (linea rossa) e di quella parallela a 8 thread (linea verde) mantenendo fissa la risoluzione dell'immagine e facendo variare il parametro max_iter (il limite massimo di iterazioni consentite per calcolare l'appartenenza di un punto all'insieme di Mandelbrot).
+
+Analogamente a quanto osservato con l'aumento della risoluzione, il tempo di esecuzione cresce in modo lineare all'aumentare delle iterazioni massime,per i punti che appartengono (o sono molto vicini) all'insieme di Mandelbrot, l'algoritmo esegue cicli finché non raggiunge il limite imposto. Raddoppiare il limite significa raddoppiare il lavoro potenziale per quei pixel.
+
+La divergenza tra le due rette è evidente e quantifica il beneficio della parallelizzazione. Dai dati estratti, possiamo notare che per il calcolo più gravoso (20.000 iterazioni massime):
+
+La versione sequenziale impiega circa 108.470 ms (oltre 1 minuto e 48 secondi).
+
+La versione parallela (8 thread) chiude il calcolo in soli 16.099 ms (circa 16 secondi).
+
+
+L'analisi dimostra che l'implementazione parallela è robusta non solo rispetto all'aumento della dimensione dei dati (risoluzione spaziale), ma anche rispetto all'aumento della complessità del calcolo per singolo dato (profondità dell'algoritmo). La capacità della versione parallela di ammortizzare carichi di lavoro computazionalmente intensi, mantenendo un fattore di accelerazione costante e lineare, conferma che il partizionamento del lavoro tra i thread avviene in modo efficiente e senza colli di bottiglia anche quando i cicli di calcolo diventano estremamente lunghi.
+
+
+
+### Speed-un num.Iterazioni
+```{r grafico-speedup-iterazioni, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+ggplot(data = subset(df_iter_summary, Versione == "Parallelo (8 Thread)"), aes(x = Iterations, y = Speedup)) +
+  geom_line(color = "forestgreen", size = 1) +
+  geom_point(color = "forestgreen", size = 2.5) +
+  labs(
+    title = "Iteration Scaling: Speedup vs Iterazioni Massime",
+    x = "Numero massimo di Iterazioni (max_iter)",
+    y = "Speedup (Volte più veloce)"
+  ) +
+  theme_minimal() +
+  scale_x_continuous(labels = function(x) format(x, scientific = FALSE))+
+  coord_cartesian(ylim = c(6, 8))
+```
+
+Il grafico illustra l'andamento dello Speedup (asse Y) in funzione del numero massimo di iterazioni consentite per il calcolo del frattale (asse X). Lo speedup è calcolato sempre rispetto alla configurazione a 8 thread. Anche qui, stiamo valutando come si comporta l'efficienza parallela all'aumentare della sola "profondità" di calcolo, a parità di risoluzione.
+
+Osservando la curva verde, notiamo un comportamento che si divide in due fasi distinte:
+
+Quando il limite di iterazioni è così basso, l'intero calcolo è estremamente veloce. In questa fase, ogni thread lavora su porzioni molto piccole di dati che vengono processate quasi istantaneamente
+
+Fase di Stabilizzazione: Superate le 1.000 iterazioni, il lavoro diventa intensivo per la CPU. La curva inizia a scendere dolcemente per poi stabilizzarsi in modo asintotico intorno a un valore di 6.7x.
+
+Questo test dimostra che l'implementazione parallela è estremamente affidabile. Il lieve calo iniziale dopo il picco non è il passaggio da un regime di "calcolo leggero" a un regime di calcolo "pesante e continuo".
+
+
+
+### Efficienza num.Iterazioni
+
+Mantenendo fisso il numero di thread ($p = 8$) e aumentando progressivamente la dimensione del carico di lavoro, si osserva che le curve di Speedup ed Efficienza presentano un andamento geometricamente identico. Questa sovrapponibilità è la diretta conseguenza della relazione matematica che lega le due metriche: l'Efficienza è definita come il rapporto tra lo Speedup e il numero di thread impiegati ($E = \frac{S}{p}$). Essendo $p$ una costante (8) in questo scenario, l'Efficienza rappresenta semplicemente lo Speedup scalato di un fattore $\frac{1}{8}$.
+
+## Weak Scaling
+
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE,}
+head(df_weak_summary)
+```
+### Andamento Thread vs Tempo
+
+```{r, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+ggplot(data = df_weak_summary, aes(x = Thread, y = Tempo_Medio)) +
+  
+  geom_line(color = "darkorange", size = 1) +
+  geom_point(color = "darkorange", size = 2.5) +
+  
+  labs(
+    title = "Weak Scaling: Andamento del Tempo di Esecuzione",
+    x = "Numero di Thread (con carico proporzionale)",
+    y = "Tempo medio di esecuzione (ms)"
+  ) +
+  theme_minimal() +
+  
+  # Asse X in scala logaritmica per rispettare il raddoppio dei thread
+  scale_x_continuous(trans = "log2", breaks = unique(df_weak_summary$Thread))
+
+
+```
+
+Il grafico analizza il comportamento dell'algoritmo in regime di Weak Scaling, ovvero verifica la capacità del sistema di mantenere costanti i tempi di esecuzione quando il carico di lavoro (il numero totale di pixel del frattale) viene aumentato in modo esattamente proporzionale al numero di thread utilizzati. Sull'asse orizzontale abbiamo il numero di thread in esecuzione, mentre sull'asse verticale è riportato il tempo di completamento in millisecondi.
+
+In uno scenario teorico perfetto,la linea dovrebbe essere perfettamente piatta e orizzontale: raddoppio i lavoratori, raddoppio il lavoro, il tempo di consegna rimane lo stesso. La curva reale ci mostra invece un comportamento suddiviso in due fasi ben distinte:
+
+Fase di Alta Efficienza (1 - 16 thread):
+
+Nel primo segmento, la curva è quasi piatta, mostrando un andamento eccellente.
+
+Partendo da un calcolo base con 1 thread (circa 6.600 ms), scaliamo fino a 16 thread risolvendo un problema 16 volte più massiccio. Il tempo sale solo leggermente, arrivando a poco più di 9.000 ms.
+
+
+Saturazione Hardware ed Esplosione dei Tempi (> 16 thread):
+
+Superato lo snodo dei 16 thread, il tracciato subisce una violenta impennata. Arrivando a 64 thread (con un carico di lavoro 64 volte superiore al test base), il tempo decuplica, sfiorando i 36.700 ms.
+
+Questo "muro" visibile certifica il raggiungimento dei limiti fisici del processore.
+
+
+### Andamento efficienza a carico costante
+
+```{r, fig.width=9, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+
+ggplot(data = df_weak_summary, aes(x = Thread, y = Efficienza)) +
+  geom_line(color = "purple", size = 1) +
+  geom_point(color = "purple", size = 2.5) +
+  labs(
+    title = "Weak Scaling: Efficienza a carico costante per thread",
+
+    x = "Numero di Thread (con carico proporzionale)",
+    y = "Efficienza"
+  ) +
+  theme_minimal() +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
+  scale_x_continuous(trans = "log2", breaks = unique(df_weak_summary$Thread))
+
+
+```
+
+La curva viola traccia un andamento che evidenzia chiaramente i limiti dell'hardware e l'ottima implementazione dell'algoritmo, dividendo il test in due scenari:
+
+Regime di Efficienza Ottimale (1 - 16 thread):
+
+Nella prima metà del test, la discesa della curva è molto dolce. A 2 thread l'efficienza rasenta la perfezione (~98%).
+
+Aumentando progressivamente i "lavoratori" e la mole di dati, l'efficienza scende gradualmente, ma si difende benissimo attestandosi a circa il 73% al traguardo dei 16 thread.
+
+Questo lieve calo è assolutamente fisiologico: coordinare più thread introduce un inevitabile costo di prestazioni.
+
+Saturazione delle Risorse (> 16 thread):
+
+Oltrepassata la soglia dei 16 thread, si verifica un vero e proprio crollo verticale. A 32 thread l'efficienza si dimezza precipitando a circa il 36%, per poi arrivare sotto il 20% a 64 thread.
+
+Questo "punto di rottura" non è causato da un bug del software, ma dall'esaurimento dei core logici fisici presenti sulla CPU di test. Obbligare il sistema a simulare 64 thread contemporaneamente su un processore che ha solo 16 unità di calcolo fisiche, costringe la CPU a mettere le operazioni in coda. I tempi di attesa si dilatano abbattendo matematicamente la percentuale di efficienza.
+
+
+# Considerazioni su possibili variazioni
+
+## Vari tipi di Schedule
+
+Il calcolo del frattale di Mandelbrot ha una particolarità cruciale: il carico di lavoro è fortemente sbilanciato. I pixel neri (quelli dentro l'insieme) richiedono tutte le iterazioni massime (es. 10.000 calcoli), mentre i pixel colorati all'esterno "sfuggono" quasi subito, richiedendo pochissimi calcoli (es. 5 o 10 iterazioni).
+
+Ecco come le tre politiche affrontano questo problema :
+
+Static: Il lavoro totale (es. le righe dell'immagine) viene diviso in blocchi uguali e assegnato a priori ai thread prima di iniziare.
+
+Disastroso per carichi sbilanciati. Se il Thread 1 riceve tutte le righe nere e il Thread 2 riceve tutte le righe chiare (facili), il Thread 2 finirà in un secondo e poi rimarrà fermo senza far nulla ad aspettare il Thread 1 che ci metterà minuti.
+
+Dynamic: Il lavoro viene diviso in piccoli blocchi messi in una "coda centrale". Ogni thread prende un blocco, lo elabora e, appena finisce, torna a chiedere un altro blocco.
+
+ Bilanciamento perfetto. Nessun thread sta con le mani in mano; chi finisce i pixel "facili", prende subito altro lavoro.
+
+Guided: È un mix intelligente. Inizia assegnando blocchi di lavoro molto grandi (per avere poco overhead, come lo statico), ma man mano che il lavoro scarseggia, la dimensione dei blocchi diventa sempre più piccola (come il dinamico) per bilanciare il carico nel finale in modo preciso.
+
+
+```{r grafico-schedule-medie, fig.width=8, fig.height=6, warning=FALSE, message=FALSE, echo=FALSE}
+
+df_schedule <- read.csv("times_schedule.csv")
+
+df_schedule$Schedule <- as.factor(df_schedule$Schedule)
+
+df_mean_schedule <- df_schedule %>%
+  group_by(Schedule) %>%
+  summarize(Media_Tempo_ms = mean(Time_ms))
+
+ggplot(data = df_mean_schedule, aes(x = Schedule, y = Media_Tempo_ms, fill = Schedule)) +
+  geom_col(color = "black", alpha = 0.85, width = 0.6) + 
+  geom_text(aes(label = round(Media_Tempo_ms, 2)), vjust = -0.5, size = 4.5, fontface = "bold") +
+  
+  labs(
+    title = "Analisi del Load Balancing: Tempi Medi per Scheduling",
+    subtitle = "Confronto delle performance medie dell'Insieme di Mandelbrot al variare della policy",
+    x = "Politica di Scheduling",
+    y = "Tempo medio di esecuzione (ms)",
+    fill = "Politica di\nSchedule"
+  ) +
+  theme_minimal() +
+  scale_fill_brewer(palette = "Set1") +
+
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
+  theme(
+    axis.text.x = element_text(size = 12, face = "bold"),
+    legend.position = "none" 
+  )
+```
+
+Il grafico a barre mette a confronto il tempo medio di esecuzione dell'algoritmo parallelo utilizzando tre diverse strategie di distribuzione del lavoro ai thread: Dynamic, Guided e Static. L'obiettivo del test è verificare quale politica si adatta meglio alla natura computazionale del frattale di Mandelbrot.
+
+I risultati evidenziano differenze prestazionali marcate tra le politiche, dimostrando che il calcolo del frattale non è un problema con un carico di lavoro uniforme:
+
+L'inefficienza dello scheduling Statico (10284.55 ms):
+La barra verde mostra che l'assegnazione statica è nettamente la peggiore, impiegando oltre 10,2 secondi. Questo accade perché il frattale di Mandelbrot come già detto prima presenta un forte sbilanciamento del carico.
+Distribuendo il lavoro in blocchi fissi a priori, alcuni thread esauriscono subito i "pixel veloci" e rimangono inattivi, mentre altri thread rimangono sovraccarichi con i "pixel lenti", diventando il collo di bottiglia dell'intera esecuzione.
+
+L'efficacia dello scheduling Dinamico (8183.80 ms) e Guidato (8297.83 ms):
+Le barre rossa e blu mostrano prestazioni nettamente superiori. La politica Dynamic risulta la più performante in assoluto (circa 8,1 secondi). Richiedendo blocchi di lavoro a runtime solo quando sono liberi, i thread si mantengono costantemente attivi, compensando in modo eccellente la disomogeneità del tempo di calcolo dei vari pixel.
+
+La politica Guided si posiziona vicinissima a quella dinamica. Partendo con blocchi grandi e riducendoli progressivamente, riesce a garantire un ottimo bilanciamento del carico mantenendo basso l'overhead di comunicazione.
+
+
+
+
+Nota: per condurre i successivi test di diverse configurazioni è stata creata una copia ad-hoc del codice che nella cartella si chiama mandelbrot_test.cpp in cui al blocco di calcolo del frattale (quello tra le due righe di avvio e fine cronometro tramite chrono) è stato sostituito il blocco cpp che si trova in ogni paragrafo per valutare come cambiasse il tempo di esecuzione.
+
+## Flag ottimizzazione Hardware
+
+Come flag per ottimizzare la compilazione e l'esecuzione ho deciso di scegliere: -O2 -march=native -mtune=native.
+
+-O2: È il flag di ottimizzazione generale, il compilatore analizza a fondo il codice e lo riscrive internamente per massimizzare la velocità.
+
+-march=native (Machine Architecture): il compilatore adatta esattamente il codice a quale modello di processore lo sta eseguendo e usa tutte le sue istruzioni speciali, permettendo alla CPU di usare set di istruzioni avanzate specifiche della macchina.
+
+-mtune=native:ottimizza l'ordine in cui le istruzioni vengono inviate alla pipeline del processore, tenendo conto di come la specifica CPU gestisce la memoria Cache e i tempi di attesa
+
+
+
+```{r, echo=TRUE, warning=FALSE, message=FALSE,}
+
+no_ott <- c(20841,21222,21374,21273,21268,21302,21411,21447,21493,21620,21576,21668,21695,21646,21667,21686,21701,21717,21730,21762,21759,21817,21823,21834,21820,21846,21856,21903,21850,21877,21881,21896,21912,21912,21879,21879,21901,21926,21927,21930)
+
+mean(no_ott)/1000
+
+ott <- c(6999,7086,7132,7186,7206,7244,7252,7261,7289,7276,7221,7231,7234,7242,7250,7268,7271,7276,7282,7294,7301,7301,7302,7309,7320,7340,7327,7323,7334,7343,7343,7340,7382,7397,7368,7356,7374,7378,7361,7369)
+
+mean(ott)/1000
+
+```
+Come si può evincere dai valori di output del blocco sopra è presente una differnza molto marcata in termini di tempi di esecuzione tra la versione compilata con i flag e quella senza.
+Per capire meglio come operano i flag ho compilato il codice su wsl per poter simulare gli accessi alla memoria usando Valgrind:
+
+
+
+
+
+
+
+Risultati con ottimizzazione:
+
+ I   refs:      364,117,669,549
+ I1  misses:              2,713
+ LLi misses:              2,621
+ I1  miss rate:            0.00%
+ LLi miss rate:            0.00%
+
+ D   refs:           42,382,723  (684,310 rd   + 41,698,413 wr)
+ D1  misses:          1,054,848  ( 14,942 rd   +  1,039,906 wr)
+ LLd misses:          1,041,659  (  8,718 rd   +  1,032,941 wr)
+ D1  miss rate:             2.5% (    2.2%     +        2.5%  )
+ LLd miss rate:             2.5% (    1.3%     +        2.5%  )
+
+ LL refs:             1,057,561  ( 17,655 rd   +  1,039,906 wr)
+ LL misses:           1,044,280  ( 11,339 rd   +  1,032,941 wr)
+ LL miss rate:              0.0% (    0.0%     +        2.5%  )
+
+
+1. Blocco I (Instructions - Le Istruzioni del Codice) Questo blocco analizza come la CPU ha letto il codice macchina del programma.
+
+I refs (Instruction References): 364.117.669.549 è il numero totale di istruzioni che il processore ha dovuto eseguire per finire il calcolo. 
+I1 misses: 2.713: I fallimenti della Cache L1 delle Istruzioni. La CPU ha una piccolissima memoria ultra-veloce (L1i) dove tiene le istruzioni che sta per eseguire. Solo 2.713 volte la CPU non ha trovato l'istruzione lì e ha dovuto cercarla altrove.
+
+I1 miss rate e LLi miss rate: 0.00%  Percentuale di errore pari a zero. Questo significa che il ciclo while del frattale è scritto in modo così compatto e pulito che l'intero "cuore" del calcolo risiede comodamente nella Cache L1 per tutto il tempo. La CPU non deve mai rallentare per cercare l'istruzione da eseguire dopo.
+
+
+2. Blocco D (Data - Le Variabili e i Dati) Questo è il blocco più importante per valutare l'efficienza della memoria. Misura quante volte il programma ha letto (rd = read) o scritto (wr = write) le variabili ($x, y$, vettore dell'immagine, ecc.) nella memoria RAM/Cache.
+
+D refs: 42.382.723 (684.310 rd + 41.698.413 wr) sono i tentativi totali di accesso alla memoria dei dati.Questo numero (42 milioni) è incredibilmente basso se confrontato con le istruzioni (364 miliardi). Significa che per il 99.9% del tempo, la CPU ha fatto calcoli usando i Registri interni e non ha quasi mai toccato la Cache L1 o la RAM. Ottimo lavoro del compilatore, notare come quasi tutti gli accessi siano scritture (wr) e non letture.
+
+D1 misses (Fallimenti Cache L1 Dati): 1.054.848, Quante volte la CPU ha cercato di leggere o scrivere un dato nella Cache L1 e non l'ha trovata, dovendo chiamare la memoria più lenta.
+D1 miss rate: 2.5% è un valore eccellente. Il motivo di questo 2.5% è dovuto esclusivamente a quei ~1.03 milioni di scritture (wr in D1 misses). Sta scrivendo un'immagine in 4K che è un blocco di dati troppo grande per stare nella Cache L1, quindi quando salva il colore finale di un pixel, la CPU è "costretta" a registrare un Cache Miss perché il vettore dell'immagine risiede in RAM.
+
+
+3. Blocco LL (Last Level Cache - La Cache L3 e la RAM) La Last Level Cache è l'ultima ancora di salvezza della CPU prima di doversi rivolgere alla RAM centrale.
+
+LL refs: 1.057.561 è La somma totale di tutti i Miss provenienti dai livelli inferiori (L1) che sono andati a bussare alla porta della L3.
+
+LL misses: 1.044.280 è Il dato finale e definitivo. Questo è il numero esatto di volte in cui il programma ha dovuto scavalcare la CPU e accedere fisicamente alla RAM. 1.044.280 non è un numero casuale è direttamente correlato alla dimensione del vettore immagine che viene salvato alla fine del calcolo di ogni pixel. I calcoli matematici sono totalmente isolati nella CPU, e solo l'output finale "scende" fino alla RAM.
+
+LL miss rate: 0.0% è la percentuale globale di accessi alla RAM calcolata sull'intero lavoro del programma (Istruzioni + Dati). Poiché 1 milione di accessi alla RAM è irrisorio rispetto ai 364 miliardi di calcoli totali effettuati senza toccare la memoria, Valgrind arrotonda a uno 0.0% perfetto.
+
+
+
+
+
+
+
+
+
+
+Risultati senza ottimizzazione:
+
+ I   refs:      868,392,243,020
+ I1  misses:              2,809
+ LLi misses:              2,711
+ I1  miss rate:            0.00%
+ LLi miss rate:            0.00%
+
+ D   refs:      448,249,442,274  (364,175,116,683 rd   + 84,074,325,591 wr)
+ D1  misses:          1,054,763  (         15,016 rd   +      1,039,747 wr)
+ LLd misses:          1,041,633  (          8,778 rd   +      1,032,855 wr)
+ D1  miss rate:             0.0% (            0.0%     +            0.0%  )
+ LLd miss rate:             0.0% (            0.0%     +            0.0%  )
+
+ LL refs:             1,057,572  (         17,825 rd   +      1,039,747 wr)
+ LL misses:           1,044,344  (         11,489 rd   +      1,032,855 wr)
+ LL miss rate:              0.0% (            0.0%     +            0.0%  )
+
+
+1. Blocco I (Instructions - Le Istruzioni del Codice)
+
+I refs: 868.392.243.020 Sono quasi 868 miliardi di istruzioni eseguite.
+La versione ottimizzata ne eseguiva "solo" 364 miliardi. Perché Senza il flag -march=native, il compilatore non ha usato le istruzioni ottimizzate per la cpu specifica. Il processore è stato costretto a calcolare il frattale in modo scalare.
+
+I1 misses e miss rate (0.00%) esattamente come prima, il ciclo del calcolo è abbastanza piccolo da stare tutto nella Cache L1 delle istruzioni.
+
+2. Blocco D (Data - Le Variabili e i Dati)
+D refs: 448.249.442.274 (364 miliardi rd + 84 miliardi wr) è il numero di accessi alla memoria per leggere e scrivere le variabili.
+448 Miliardi mentre Nella versione ottimizzata sono 42 Milioni. La CPU ha fatto 10.000 volte più accessi alla memoria.
+Senza il flag -O2, il compilatore è costretto a rispettare le regole standard del C++. Ad ogni singolo ciclo del while, prende i numeri $x$, $y$, $x_0$ e $y_0$, li scrive sulla Cache L1, fa il calcolo, e poi li rilegge.
+L'ottimizzazione invece sigilla tutto dentro i registri della CPU (che Valgrind non conta) ed esegue il processo in maniera molto più rapida.
+
+D1 misses (Fallimenti Cache L1): 1.054.763 Questo numero è rimasto praticamente identico a quello della versione ottimizzata (~1.05 milioni). poichè l'immagine da salvare alla fine è sempre la stessa (4K), quindi lo sforzo finale per scriverla in memoria non cambia.
+
+D1 miss rate: 0.0% La versione ottimizzata aveva il 2.5% di fallimenti, potrebbe sembrare un vantaggio ma in realtà e solo un effetto matematico visto che il numero di accessi totali (D refs) è sproporzionato il calcolo che ne risulta è sempre lo stesso solo diluito perchè è aumentato (D refs) che non è assolutamnte un bene.
+
+3. Blocco LL (Last Level Cache - La Cache L3 e la RAM)
+
+LL misses: 1.044.344 anche questo numero è praticamente la fotocopia della versione precedente. Le scritture finali verso la memoria RAM sono rigorosamente dettate dalla risoluzione dell'immagine image_data. L'operazione di salvataggio del risultato costa circa 1 milione di accessi alla RAM, indipendentemente dall'ottimizzazione del codice.
+
+In sintesi si può affermare che ivari flag ottimizzano effetivamente l utilizzo delle risorse di memoria hardware permettendo al codice di essere eseguito in maniera più rapida.
+
+## Vettorializzazione
+
+
+```cpp
+
+#pragma omp parallel for
+for (int py = 0; py < height; ++py) {
+    double y0 = y_max - py * dy; 
+    
+    // Forza il compilatore a usare istruzioni vettoriali sul ciclo interno
+    #pragma omp simd
+    for (int px = 0; px < width; ++px) {
+        double x0 = x_min + px * dx;
+        double x = 0.0;
+        double y = 0.0;
+        int iteration = 0;
+
+        while (x * x + y * y <= 4.0 && iteration < max_iter) {
+            double xtemp = x * x - y * y + x0;
+            y = 2 * x * y + y0;
+            x = xtemp;
+            iteration++;
+        }
+        image_data[py * width + px] = iteration;
+    }
+}
+
+
+
+```
+
+
+```{r, echo=TRUE, warning=FALSE, message=FALSE,}
+
+vett <- c(26311,26793,26768,26721,26807,26915,26969,26996,27317,27080,27132,27163,27181,27164,27199,27232,27257,27253,27270,27281,27313,27318,27311,27337,27306,27350,27313,27336,27363,27360,27409,27400,27379,27371,27403,27375,27388,27394,27396,27388)
+
+mean(vett)/1000
+
+```
+In questa variante, è stato mantenuto il parallelismo multi-core sul ciclo esterno (#pragma omp parallel for), ma è stata introdotta la direttiva #pragma omp simd sul ciclo interno. L'obiettivo teorico di questa configurazione è sfruttare il parallelismo all'interno del singolo core (Single Instruction, Multiple Data), forzando il compilatore a processare vettorialmente più pixel simultaneamente ad ogni iterazione.
+
+Sulla base di 40 esecuzioni di test, il tempo medio registrato è stato di 27 secondi, tuttavia bisogna precisare che il codice è stato compilato senza i flag di ottimizzazione hardware in modo da confrontarlo con l'esecuzione base che sicuramente non aveva vettorializzazioni attive di default date dal compilatore
+
+Confrontando questo dato con la configurazione di base a 8 thread (che completava l'esecuzione in circa 21.6 secondi), si osserva un calo prestazionale, nonostante l'intento fosse quello di un'ulteriore ottimizzazione. Questo fenomeno controintuitivo è perfettamente spiegabile dalla natura matematica del frattale di Mandelbrot:
+
+Il calcolo dei pixel avviene tramite un ciclo while la cui condizione di uscita varia drasticamente in base alle coordinate: alcuni punti divergono in pochissime iterazioni, altri richiedono l'intero max_iter. Le istruzioni SIMD operano su registri vettoriali elaborando "pacchetti" di dati simultaneamente. Se all'interno dello stesso pacchetto vettoriale alcuni pixel terminano il calcolo in anticipo e altri no, l'unità SIMD è costretta a aspettare finché l'ultimo elemento del vettore non ha finito. Questo spreco di cicli di clock,  annulla i benefici del parallelismo SIMD, portando a tempi di esecuzione superiori rispetto al semplice approccio scalare.
+ 
+ 
+## Variabili pubbliche e private
+
+
+```cpp
+volatile double x0, y0, x, y, xtemp;
+volatile int iteration;
+
+#pragma omp parallel for schedule(dynamic)
+for (int py = 0; py < height; ++py) {
+    for (int px = 0; px < width; ++px) {
+        // Assegniamo i valori (tutti i thread scriveranno sulla stessa 'x' e 'y' in memoria!)
+        y0 = y_max - py * dy; 
+        x0 = x_min + px * dx;
+        x = 0.0;
+        y = 0.0;
+        iteration = 0;
+
+        while (x * x + y * y <= 4.0 && iteration < max_iter) {
+            xtemp = x * x - y * y + x0;
+            y = 2 * x * y + y0;
+            x = xtemp;
+            iteration++;
+        }
+        image_data[py * width + px] = iteration;
+    }
+}
+```
+```{r, echo=FALSE, fig.align='center', out.width='70%', fig.cap= "variabili private"}
+knitr::include_graphics("Pubblico1.png")
+
+```
+
+```{r, echo=FALSE, fig.align='center', out.width='70%', fig.cap= "variabili pubbliche"}
+knitr::include_graphics("Pubblico2.png")
+```
+
+Al fine di dimostrare l'importanza critica della corretta dichiarazione delle variabili in ambiente OpenMP, è stato condotto un test forzando la condivisione delle variabili di calcolo temporanee ($x$, $y$, iteration) e inibendo l'ottimizzazione dei registri tramite la direttiva volatile.
+
+I risultati hanno evidenziato due criticità fondamentali:
+
+Corruzione dei Dati (Race Condition): Come visibile, l'immagine generata è priva di senso matematico. L'assenza di privatizzazione ha permesso ai thread di sovrascrivere simultaneamente le variabili di stato. Questo ha portato a un mescolamento caotico delle iterazioni calcolate, distruggendo la geometria del frattale.
+
+Decadimento Prestazionale (Memory Contention): Il tempo di esecuzione è passato da 7.5 secondi (versione ottimizzata con variabili private) a 481.8 secondi. 
+
+I core della CPU, costretti a scrivere sul medesimo indirizzo fisico in memoria condivisa, hanno saturato il bus di sistema con le richieste di invalidazione della cache, rendendo il calcolo più lento.
+
+## Collapse
+
+```cpp
+
+#pragma omp parallel for collapse(2)
+for (int py = 0; py < height; ++py) {
+    for (int px = 0; px < width; ++px) {
+        
+        double y0 = y_max - py * dy; 
+        double x0 = x_min + px * dx;
+        
+        double x = 0.0;
+        double y = 0.0;
+        int iteration = 0;
+
+        while (x * x + y * y <= 4.0 && iteration < max_iter) {
+            double xtemp = x * x - y * y + x0;
+            y = 2 * x * y + y0;
+            x = xtemp;
+            iteration++;
+        }
+        image_data[py * width + px] = iteration;
+    }
+}
+
+
+
+```
+
+```{r, echo=TRUE, warning=FALSE, message=FALSE,}
+
+collapse <- c(9149,9237,9298,9350,9398,9406,9390,9374,9366,9357,9363,9375,9390,9400,9415,9419,9430,9468,9436,9435,9487,9439,9442,9451,9452,9492,9457,9526,9453,9465,9466,9468,9479,9476,9483,9477,9494,9491,9484,9488)
+
+mean(collapse)/1000
+
+```
+In questa variante, è stata utilizzata la direttiva #pragma omp parallel for collapse(2). Questa clausola indica al compilatore di fondere (collassare) i due cicli annidati in un unico grande spazio di iterazioni lineare, lungo width * height. L'intero volume di pixel viene poi diviso tra i thread disponibili.
+
+Risultati Ottenuti
+La media calcolata su 40 esecuzioni consecutive si attesta a 9.43 secondi (9430.65 ms).
+
+Analisi delle Prestazioni
+Rispetto all'implementazione standard che parallelizza solo il ciclo delle righe (circa 7 secondi), l'utilizzo del collapse ha causato un incremento dei tempi di calcolo. Questo risultato permette di evidenziare due fattori chiave nell'ottimizzazione del codice:
+
+La dimensione del ciclo esterno (height, che rappresenta l'altezza in pixel dell'immagine) è già sufficientemente grande per distribuire il lavoro in modo efficiente tra gli 8 thread a disposizione. Collassare i cicli aumenta enormemente il numero di iterazioni che lo scheduler di OpenMP deve mappare, introducendo un overhead di gestione che non è compensato da reali benefici prestazionali.
+
+
+
+## pragma nel for interno
+
+```cpp
+
+for (int py = 0; py < height; ++py) {
+    double y0 = y_max - py * dy; 
+    
+    #pragma omp parallel for // Spostato qui
+    for (int px = 0; px < width; ++px) {
+        double x0 = x_min + px * dx;
+        double x = 0.0;
+        double y = 0.0;
+        int iteration = 0;
+
+        while (x * x + y * y <= 4.0 && iteration < max_iter) {
+            double xtemp = x * x - y * y + x0;
+            y = 2 * x * y + y0;
+            x = xtemp;
+            iteration++;
+        }
+        image_data[py * width + px] = iteration;
+    }
+}
+
+```
+
+```{r, echo=TRUE, warning=FALSE, message=FALSE,}
+
+internal_for <- c(22797,22873,22850,22873,22828,22806,22861,22859,22850,22880,22875,22904,22892,22869,22858,22892,22900,22862,22870)
+
+mean(internal_for)/1000
+
+```
+
+In questa variante, la direttiva #pragma omp parallel for è stata rimossa dal ciclo più esterno e spostata su quello più interno (il ciclo delle colonne px). Questo significa che il programma scorre le righe dell'immagine (py) in modo puramente sequenziale e, solo all'interno di ogni singola riga, distribuisce il calcolo dei pixel tra i thread disponibili.
+
+Risultati Ottenuti
+Sulla base dei test effettuati (19 esecuzioni), il tempo medio registrato è stato di 22.87 secondi (22868.37 ms).
+
+Confrontando questo dato con la configurazione di base che parallelizza il ciclo esterno (circa 7 secondi), notiamo che il tempo di esecuzione è più che triplicato.
+
+ Mettendo il pragma nel ciclo interno, costringiamo il programma a eseguire la costosa operazione di creazione e distruzione della regione parallela per ogni singola riga dell'immagine. Il tempo speso dal sistema operativo e da OpenMP per gestire continuamente i thread risulta enormemente superiore al tempo effettivamente impiegato per calcolare i pixel di una sola riga, distruggendo qualsiasi beneficio derivante dal parallelismo.
+
+## Tasks
+
+
+```cpp
+
+#pragma omp parallel
+{
+    #pragma omp single // Solo un thread genera i task, gli altri li eseguono
+    {
+        for (int py = 0; py < height; ++py) {
+            
+            // Genera un task indipendente per ogni riga
+            #pragma omp task firstprivate(py)
+           
+            {
+                double y0 = y_max - py * dy; 
+                for (int px = 0; px < width; ++px) {
+                    double x0 = x_min + px * dx;
+                    double x = 0.0;
+                    double y = 0.0;
+                    int iteration = 0;
+
+                    while (x * x + y * y <= 4.0 && iteration < max_iter) {
+                        double xtemp = x * x - y * y + x0;
+                        y = 2 * x * y + y0;
+                        x = xtemp;
+                        iteration++;
+                    }
+                    image_data[py * width + px] = iteration;
+                }
+            }
+        }
+    }
+}
+
+
+
+
+```
+
+```{r, echo=TRUE, warning=FALSE, message=FALSE,}
+
+task <- c(7251,7319,7379,7433,7462,7467,7470,7457,7473,7473,7479,7493,7514,7546,7553,7570,7571,7583,7585,7587,7600,7603,7599,7617,7623,7616,7614,7630,7629,7627,7622,7686,7915,7972,7979,7676,7635,7638,7632,7654)
+
+mean(task)/1000
+
+```
+
+
+In questa variante, il costrutto tradizionale di worksharing sui loop (#pragma omp parallel for) è stato completamente sostituito dal modello a Task di OpenMP.
+
+È stata aperta una regione parallela generica (#pragma omp parallel) e inserita la direttiva #pragma omp single. Questo fa sì che un solo thread (il thread "produttore") entri nel ciclo for delle righe, mentre gli altri thread rimangono in attesa o iniziano a prelevare lavoro.
+
+All'interno del ciclo, per ogni iterazione (quindi per ogni riga py dell'immagine), il thread produttore genera un "compito" indipendente usando #pragma omp task.
+
+È stata usata la clausola fondamentale firstprivate(py): poiché il ciclo avanza, questa clausola garantisce che ogni task riceva una copia personale e immutabile dell'indice di riga nel momento esatto in cui viene creato, evitando data race.
+Gli altri thread del team pescano questi task dalla coda di OpenMP non appena sono liberi, eseguendo il calcolo dei pixel.
+
+Risultati Ottenuti
+La media calcolata su 40 esecuzioni si attesta a 7.57 secondi (7575 ms).
+
+Tasking vs Schedule Dinamico:
+Il tempo di esecuzione di questa variante (circa 7.5 secondi) è estremamente simile alla baseline con #pragma omp parallel for schedule(dynamic) (circa 7 secondi). Questo risultato si spiega analizzando come i due metodi gestiscono il bilanciamento del carico (load balancing):
+
+Il frattale di Mandelbrot ha un carico di lavoro fortemente sbilanciato: i pixel neri (dentro l'insieme) richiedono tutte le iterazioni massime, mentre quelli esterni divergono quasi subito.
+
+Lo schedule dinamico risolve il problema assegnando "blocchi" di righe ai thread liberi man mano che finiscono il loro lavoro precedente, tramite un contatore condiviso ad alte prestazioni.
+
+Il modello a Task ottiene esattamente lo stesso effetto concettuale: crea una coda di lavori indipendenti. Un thread che finisce una riga complessa prenderà il prossimo task disponibile dalla coda, evitando di rimanere inattivo.
+
